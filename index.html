@@ -57,6 +57,7 @@ input[type=checkbox]{width:auto}
 .sum td{padding:5px 0}.sum td:last-child{text-align:right;font-weight:700}
 .sum td:first-child{font:700 20px Fraunces,Georgia,serif;width:60px}
 .ok{color:var(--ok);font-weight:700}
+.del{display:block;margin:10px auto 0;background:none;border:0;color:var(--mut);font:13px system-ui;text-decoration:underline;cursor:pointer;padding:6px}
 </style>
 </head>
 <body>
@@ -192,7 +193,7 @@ async function enter(){
     const r=await api({a:'list',pw});
     orders=r.orders;sessionStorage.pw=pw;
     $('#login').hidden=true;$('#panel').hidden=false;
-    if(!$('#bd').value)$('#bd').value=new Date(now()).toISOString().slice(0,10);
+    if(!$('#bd').value)$('#bd').value=defDate();
     drawBaker();
   }catch(e){pw='';sessionStorage.removeItem('pw');$('#login').hidden=false;$('#panel').hidden=true;if($('#pw').value)$('#lerr').textContent=e.message}
 }
@@ -200,6 +201,13 @@ $('#lgo').onclick=()=>{pw=$('#pw').value;enter()};
 $('#pw').onkeydown=e=>{if(e.key==='Enter')$('#lgo').click()};
 $('#bd').onchange=drawOrders;
 
+function defDate(){
+  const t=new Date(now()).toISOString().slice(0,10);
+  const up=orders.map(o=>o.date).filter(d=>d>=t).sort()[0];
+  if(up)return up;
+  for(let i=0;i<14;i++){const d=new Date(now()+i*864e5);if(cfg.days.includes(d.getUTCDay()))return d.toISOString().slice(0,10)}
+  return t;
+}
 function drawOrders(){
   const d=$('#bd').value,os=orders.filter(o=>o.date===d).sort((a,b)=>a.t-b.t);
   const tot={};os.forEach(o=>o.items.forEach(i=>tot[i.n]=(tot[i.n]||0)+i.q));
@@ -211,9 +219,14 @@ function drawOrders(){
     <div>${o.items.map(i=>`${i.q} × ${esc(i.n)}`).join('<br>')}</div>
     <div style="color:var(--mut)">${o.mode==='domicilio'?'Domicilio: '+esc(o.addr):'Recoge en punto'}</div>
     <div class="row"><b>${money(o.total)}</b></div>
-    <button class="btn ${o.done?'sec':''}" data-id="${o.id}">${o.done?'Desmarcar':'Marcar Entregado/Pagado'}</button></div>`).join('');
+    <button class="btn ${o.done?'sec':''}" data-id="${o.id}">${o.done?'Desmarcar':'Marcar Entregado/Pagado'}</button>
+    <button class="del" data-del="${o.id}" data-n="${esc(o.name)}">Eliminar pedido</button></div>`).join('');
   $$('#ords .btn').forEach(b=>b.onclick=async()=>{
     try{await api({a:'done',pw,id:b.dataset.id});orders=(await api({a:'list',pw})).orders;drawOrders()}catch(e){alert(e.message)}
+  });
+  $$('#ords .del').forEach(b=>b.onclick=async()=>{
+    if(!confirm('¿Eliminar el pedido de '+b.dataset.n+'? Esta acción no se puede deshacer.'))return;
+    try{await api({a:'del',pw,id:b.dataset.del});orders=(await api({a:'list',pw})).orders;drawOrders()}catch(e){alert(e.message)}
   });
 }
 let ed;
